@@ -1,0 +1,202 @@
+// Siden: innliming, redigerbar tabell og lagring.
+import { info, newSetup, parse, preparePicture, readExcel, starts, writeExcel } from "./oppsett.js";
+import { findTheme, paintSample } from "./temaer.js";
+import { drawTuneSheet, tuneSheetJpg } from "./tunesheet.js";
+
+const $ = id => document.getElementById(id);
+let setup = null, dirty = false, pictureUrl = null;
+
+function el(tag, props = {}, ...children) {
+  const e = Object.assign(document.createElement(tag), props);
+  e.append(...children);
+  return e;
+}
+
+// ---- Hente oppsett ----
+
+const mayDiscard = () => !dirty || confirm("You have changes that are not saved in the Excel file. Do you want to continue without saving?");
+
+function useText(text) {
+  const s = parse(text), model = info(s, "Model");
+  if (!mayDiscard()) return false;
+  show(s, `Pasted: ${model ? model + ", " : ""}${s.rows.filter(r => r.kind !== "G" && !r.extra).length} settings in ${s.rows.filter(r => r.kind === "G").length} groups. Click a name or value to edit it. Yellow fields are filled in by hand.`);
+  return true;
+}
+
+$("paste").addEventListener("click", () => {
+  $("input").value = $("pasteError").textContent = "";
+  $("pasteDialog").showModal();
+  $("input").focus();
+});
+$("input").addEventListener("input", () => { $("pasteError").textContent = ""; });
+// Ved feil, eller når ulagrede endringer skal beholdes, blir dialogen stående med teksten.
+$("pasteOk").addEventListener("click", () => {
+  const text = $("input").value;
+  if (!text.trim()) { $("pasteError").textContent = "The text box is empty. Paste the settings first."; $("input").focus(); return; }
+  try { if (useText(text)) $("pasteDialog").close(); } catch (e) { $("pasteError").textContent = e.message; }
+});
+// Ctrl + V utenfor et felt virker som knappen.
+addEventListener("paste", e => {
+  if (e.target.closest?.("input, textarea, dialog")) return;
+  const text = e.clipboardData.getData("text/plain");
+  if (!text.includes("\n")) return;
+  e.preventDefault();
+  try { useText(text); } catch (error) { alert(error.message); }
+});
+
+$("open").addEventListener("click", () => $("file").click());
+$("file").addEventListener("change", async e => {
+  const file = e.target.files[0];
+  e.target.value = "";
+  if (!file) return;
+  try {
+    const s = await readExcel(await file.arrayBuffer());
+    if (mayDiscard()) show(s, "Opened: " + file.name);
+  } catch (error) {
+    // Ødelagte filer gir tekniske feil fra zip-lesingen.
+    alert("Could not open the file.\n\n" + (error.constructor === Error ? error.message : "It is damaged or not an Excel file (.xlsx)."));
+  }
+});
+
+async function example() {
+  const s = await readExcel(await (await fetch("eksempel.xlsx")).arrayBuffer());
+  s.info.find(f => f.id === "Date").value = info(newSetup(), "Date");
+  return s;
+}
+const READY = "The table is ready to fill in. You can also copy your setup from vstabi.info and click “Paste settings …”, or open a saved file. Click “Help” to see how.";
+// Uten tekst og bilde øverst. Fargevalgene får standardverdien.
+function emptySetup() {
+  const s = newSetup();
+  for (const f of s.info) if (!f.options) f.value = "";
+  return s;
+}
+// Alle radene fra eksempelet uten verdier.
+async function emptyRows() {
+  const { rows } = await example();
+  for (const r of rows) r.values = r.values.map(() => "");
+  return rows;
+}
+$("clear").addEventListener("click", e => busy(e.target, async () => { const s = { ...emptySetup(), rows: await emptyRows() }; if (mayDiscard()) show(s, READY); }));
+$("loadExample").addEventListener("click", e => busy(e.target, async () => { const s = await example(); if (mayDiscard()) show(s, "This is example data. Click “Clear all” to remove it, or paste your own setup."); }));
+
+// ---- Tabellen ----
+
+function show(s, message) {
+  setup = s;
+  dirty = false;
+  $("fields").replaceChildren(...s.info.map(field), $("sampleBox"));
+  $("table").replaceChildren(headerRow(s), el("tbody", {}, ...s.rows.map(tableRow)));
+  $("status").textContent = message;
+  for (const id of ["saveExcel", "saveSheet", "preview"]) $(id).disabled = !s.rows.length;
+  showPicture();
+  updateSample();
+  document.querySelector(".scroll").scrollTop = 0;
+  scrollTo(0, 0);
+}
+
+function changed() { dirty = true; }
+
+function field(f) {
+  const box = f.options ? el("select", {}, ...f.options.map(o => el("option", { value: o, textContent: o }))) : el("input", { type: "text" });
+  box.value = f.value;
+  box.addEventListener("input", () => { f.value = box.value.trim(); changed(); if (f.options) updateSample(); });
+  return el("label", {}, f.label, box);
+}
+
+function cellInput(value, label, store) {
+  const box = el("input", { type: "text", value, autocomplete: "off", spellcheck: false, title: value });
+  box.setAttribute("aria-label", label);
+  box.addEventListener("input", () => { box.title = box.value; store(box.value.trim()); changed(); });
+  // Enter går til samme kolonne i neste rad.
+  box.addEventListener("keydown", e => {
+    if (e.key !== "Enter") return;
+    e.preventDefault();
+    const cell = box.parentElement, next = cell.parentElement.nextElementSibling;
+    if (next) next.cells[Math.min(cell.cellIndex, next.cells.length - 1)].firstChild.focus();
+  });
+  return box;
+}
+
+function headerRow(s) {
+  return el("thead", {}, el("tr", {}, ...s.header.map((h, i) => el("th", {}, cellInput(h, `Heading ${i + 1}`, v => { s.header[i] = v; })))));
+}
+
+function tableRow(r) {
+  const cols = setup.header.length, name = cellInput(r.name, "Name", v => { r.name = v; });
+  if (r.kind === "G") return el("tr", { className: "group" }, el("td", { colSpan: cols }, name));
+  const at = starts(r, cols);
+  return el("tr", {}, el("td", {}, name), ...at.map((c, i) => {
+    const td = el("td", { colSpan: (at[i + 1] ?? cols) - c });
+    // Gult: felt som ikke finnes i VBar-teksten og ikke er fylt ut ennå.
+    const mark = () => td.classList.toggle("fill", r.extra && !r.values[0]);
+    td.append(cellInput(r.values[i], r.name, v => { r.values[i] = v; mark(); }));
+    mark();
+    return td;
+  }));
+}
+
+// ---- Bilde og tema ----
+
+function showPicture() {
+  if (pictureUrl) URL.revokeObjectURL(pictureUrl);
+  pictureUrl = setup.picture ? URL.createObjectURL(new Blob([setup.picture])) : null;
+  $("picture").hidden = !pictureUrl;
+  if (pictureUrl) $("picture").src = pictureUrl;
+  $("removePicture").disabled = !pictureUrl;
+}
+
+const updateSample = () => paintSample($("sample"), findTheme(info(setup, "Theme")), info(setup, "Fill"));
+
+$("choosePicture").addEventListener("click", () => $("pictureFile").click());
+$("pictureFile").addEventListener("change", async e => {
+  const file = e.target.files[0];
+  e.target.value = "";
+  if (!file) return;
+  try { setup.picture = await preparePicture(file); changed(); showPicture(); }
+  catch { alert("Could not read the picture. Try a JPG or PNG file."); }
+});
+$("removePicture").addEventListener("click", () => { setup.picture = null; changed(); showPicture(); });
+
+// ---- Lagring ----
+
+function download(blob, suffix) {
+  const name = (info(setup, "Model") || "VBar").replace(/[\\/:*?"<>|]/g, "_") + suffix, url = URL.createObjectURL(blob);
+  const a = el("a", { href: url, download: name });
+  document.body.append(a);
+  a.click();
+  a.remove();
+  setTimeout(() => URL.revokeObjectURL(url), 60000);
+  $("status").textContent = `Downloaded: ${name}`;
+}
+
+async function busy(button, work) {
+  button.disabled = true;
+  try { await work(); }
+  catch (e) { console.error(e); alert("Something went wrong.\n\n" + e.message); }
+  finally { button.disabled = false; }
+}
+
+$("saveExcel").addEventListener("click", e => busy(e.target, async () => { download(await writeExcel(setup), "_setup.xlsx"); dirty = false; }));
+const saveSheet = e => busy(e.target, async () => download(await tuneSheetJpg(setup), "_Tune_Sheet.jpg"));
+$("saveSheet").addEventListener("click", saveSheet);
+$("saveSheet2").addEventListener("click", saveSheet);
+$("preview").addEventListener("click", e => busy(e.target, async () => { await drawTuneSheet(setup, $("sheet"), 1386); $("sheetDialog").showModal(); }));
+
+addEventListener("beforeunload", e => { if (dirty) e.preventDefault(); });
+
+// ---- Hjelp ----
+
+const openHelp = () => { if (!$("helpDialog").open) $("helpDialog").showModal(); };
+$("help").addEventListener("click", openHelp);
+addEventListener("keydown", e => { if (e.key === "F1") { e.preventDefault(); openHelp(); } });
+for (const d of document.querySelectorAll("dialog")) {
+  d.querySelector(".close").addEventListener("click", () => d.close());
+  d.addEventListener("click", e => { if (e.target === d) d.close(); });   // klikk utenfor
+}
+
+// Feltene øverst vises med en gang, og radene når de er hentet, hvis ikke et annet oppsett er åpnet i mellomtiden.
+const first = emptySetup();
+show(first, "Loading the table …");
+emptyRows().then(rows => { if (setup === first) { first.rows = rows; show(first, READY); } })
+  .catch(() => { if (setup === first) $("status").textContent = "Could not load the empty table. Reload the page, paste your settings, or open a saved file."; });
+if ("serviceWorker" in navigator) navigator.serviceWorker.register("sw.js").catch(() => { /* siden virker også uten */ });

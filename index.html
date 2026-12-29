@@ -1,0 +1,118 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<!-- Siden kan bare hente filer fra sin egen adresse, så ingenting av oppsettet kan sendes ut. -->
+<meta http-equiv="Content-Security-Policy" content="default-src 'self'; img-src 'self' blob:; object-src 'none'; base-uri 'none'; form-action 'none'">
+<title>RC TuneSheet</title>
+<meta name="description" content="Setups and Tune Sheets for models with VBar">
+<meta name="theme-color" content="#3f6b89">
+<link rel="icon" href="ikon-192.png">
+<link rel="apple-touch-icon" href="ikon-apple.png">
+<link rel="manifest" href="app.webmanifest">
+<link rel="stylesheet" href="stil.css">
+<script type="module" src="app.js"></script>
+</head>
+<body>
+<header>
+  <img src="ikon-192.png" alt="">
+  <div><h1>RC TuneSheet</h1><p>Setups and Tune Sheets for models with VBar</p></div>
+  <button id="help" type="button">Help</button>
+</header>
+
+<main>
+  <div id="top">
+    <div>
+      Picture of the model
+      <div class="frame"><img id="picture" alt="Picture of the model" hidden></div>
+      <div class="buttons">
+        <button id="choosePicture" type="button">Choose picture …</button>
+        <button id="removePicture" type="button">Remove picture</button>
+      </div>
+      <input id="pictureFile" type="file" accept="image/*" hidden>
+    </div>
+    <div>
+      <div id="fields"></div>
+      <div id="sampleBox">Color preview<canvas id="sample" width="300" height="112"></canvas></div>
+    </div>
+  </div>
+  <div class="scroll"><table id="table"></table></div>
+  <div id="actions">
+    <p id="status" role="status"></p>
+    <div class="buttons">
+      <button id="paste" type="button">Paste settings …</button>
+      <button id="open" type="button">Open file …</button>
+      <button id="loadExample" type="button">Load example</button>
+      <button id="clear" type="button">Clear all</button>
+      <button id="saveExcel" type="button" class="primary gap">Save as Excel</button>
+      <button id="saveSheet" type="button" class="primary">Save Tune Sheet</button>
+      <button id="preview" type="button">Show Tune Sheet</button>
+    </div>
+  </div>
+  <p class="note">Everything happens in your browser. Setups and pictures are not uploaded anywhere.</p>
+  <input id="file" type="file" accept=".xlsx" hidden>
+</main>
+
+<dialog id="sheetDialog">
+  <div class="bar"><strong>Tune Sheet</strong><button id="saveSheet2" type="button">Save as JPG</button><button type="button" class="close">Close</button></div>
+  <div><canvas id="sheet"></canvas></div>
+</dialog>
+
+<dialog id="pasteDialog">
+  <div class="bar"><strong>Paste settings</strong></div>
+  <div>
+    <p><label for="input">Copy the whole table from vstabi.info and paste it here, with Ctrl + V or by holding your finger on the field:</label></p>
+    <textarea id="input" spellcheck="false" autocomplete="off"></textarea>
+    <p id="pasteError" role="alert"></p>
+    <div class="buttons end">
+      <button id="pasteOk" type="button" class="primary">OK</button>
+      <button type="button" class="close">Cancel</button>
+    </div>
+  </div>
+</dialog>
+
+<dialog id="helpDialog">
+  <div class="bar"><strong>User guide</strong><button type="button" class="close">Close</button></div>
+  <div>
+    <h2>Find your setup on vstabi.info</h2>
+    <p>The setup must be saved to the cloud (VBC-t Cloud) from the radio, and you need a Mikado ID. This is your account in the Mikado online shop, not the one for the forum.</p>
+    <ol>
+      <li>Open <a href="https://www.vstabi.info/en/cloud" target="_blank" rel="noopener noreferrer">vstabi.info/en/cloud</a>, and use “Login” at the top right if you are not logged in.</li>
+      <li>If you end up on another page after logging in, click “VBC-t Cloud” under “My V-Devices” at the bottom of the menu on the left.
+        <img src="hjelp-meny.png" width="290" height="132" loading="lazy" alt="The My V-Devices menu with VBC-t Cloud highlighted"></li>
+      <li>Click “Show setups” next to your radio.
+        <img src="hjelp-setups.png" width="1045" height="330" loading="lazy" alt="The radio in VBC-t Cloud with the Show setups button highlighted"></li>
+      <li>The “All setups overview” page shows the setups you have saved. If you have several for the same model, check the date to see which is newest. Click the name of the model, not “Download”. This opens the “Setup File Viewer” page with all the values.
+        <img src="hjelp-liste.png" width="1036" height="266" loading="lazy" alt="The list of setups with the name of the model highlighted"></li>
+    </ol>
+    <h2>Copy the values</h2>
+    <ol>
+      <li>Place the mouse pointer right in front of the serial number, on the line below “Setup File Viewer”.</li>
+      <li>Hold down the left mouse button and drag all the way down to the last line on the page, under “Setup Values Others”. You can also click in front of the serial number, scroll down, hold Shift and click after the last value.</li>
+      <li>Press Ctrl + C.</li>
+    </ol>
+    <p>The blue in the picture shows what to select. The picture is a drawing with example values.</p>
+    <img src="hjelp-merking.png" loading="lazy" alt="The whole table selected, from the serial number to the last line">
+    <p>Include the line with the serial number, name and model. Without it, you have to enter these yourself. Also include the line with Bank 1 to Bank 4. If you get a little too much above or below the table, it usually does no harm.</p>
+    <h2>Paste and save</h2>
+    <p>When the page opens, the table has all the names but no values, so you can fill it in yourself. Click “Load example” to see what a finished setup looks like, and “Clear all” to remove all values, the text at the top and the picture.</p>
+    <ol>
+      <li>Click “Paste settings …”, paste into the text box with Ctrl + V, and click “OK”. Everything in the table is replaced, including the picture and color theme.</li>
+      <li>Check the line above the buttons. It shows the name of the model and how many settings were found.</li>
+      <li>Click a name or value to edit it. Yellow fields are not on the website and are filled in by hand.</li>
+      <li>Choose a picture and color theme, and click “Save as Excel” or “Save Tune Sheet”. The files are saved in your downloads folder.</li>
+    </ol>
+    <p>The Tune Sheet is an A4 image and shows Bank 1 to 3. The Excel file includes all the banks and can be opened again with “Open file …”, both here and in the Windows program. If the picture has a transparent background, it is shown without a frame on the Tune Sheet. Do not delete the hidden column to the right of the table.</p>
+    <p>The page remembers nothing when it is closed. Save as Excel if you want to continue later.</p>
+    <h2>If something is not right</h2>
+    <ul>
+      <li>“No settings found in the text”: select the whole table again, and copy from the “Setup File Viewer” page.</li>
+      <li>Fewer settings than expected: the selection probably stopped too early. Copy all the way down to the last line, and click “Paste settings …” again.</li>
+      <li>The model name is missing: the line with the serial number was not included. Copy again, or enter the name in the “Model” field.</li>
+      <li>The text on the Tune Sheet may look slightly different on phones and Macs, because the Windows fonts are not available there.</li>
+    </ul>
+  </div>
+</dialog>
+</body>
+</html>
