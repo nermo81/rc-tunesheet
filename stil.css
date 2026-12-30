@@ -55,6 +55,7 @@ dialog > div { padding: 4px 22px 22px; }
 .bar strong { flex: 1; font-size: 17px; font-weight: 600; }
 .bar button { padding: 6px 12px; border-color: #fff; }
 dialog img { display: block; max-width: 100%; height: auto; margin: 6px 0 10px; border: 1px solid #8c8c8c; }
+#warnDialog { width: min(480px, calc(100vw - 20px)); }
 #pasteError { color: #b00020; }
 dialog li { margin: 6px 0; }
 #sheet { display: block; width: 100%; height: auto; margin-top: 18px; box-shadow: 0 1px 6px rgb(0 0 0 / .4); }

@@ -72,6 +72,18 @@
   </div>
 </dialog>
 
+<dialog id="warnDialog" role="alertdialog" aria-labelledby="warnTitle" aria-describedby="warnText">
+  <div class="bar"><strong id="warnTitle">Warning</strong></div>
+  <div>
+    <p id="warnText"></p>
+    <p id="warnUnsaved">You have changes that are not saved in the Excel file.</p>
+    <div class="buttons end">
+      <button id="warnOk" type="button" class="primary">OK</button>
+      <button type="button" class="close">Cancel</button>
+    </div>
+  </div>
+</dialog>
+
 <dialog id="helpDialog">
   <div class="bar"><strong>User guide</strong><button type="button" class="close">Close</button></div>
   <div>
@@ -98,7 +110,7 @@
     <h2>Paste and save</h2>
     <p>When the page opens, the table has all the names but no values, so you can fill it in yourself. Click “Load example” to see what a finished setup looks like, and “Clear all” to remove all values, the text at the top and the picture.</p>
     <ol>
-      <li>Click “Paste settings …”, paste into the text box with Ctrl + V, and click “OK”. Everything in the table is replaced, including the picture and color theme.</li>
+      <li>Click “Paste settings …”, paste into the text box with Ctrl + V, and click “OK”. Everything in the table is replaced, including the picture and color theme. You get a warning first, where you can click “Cancel”.</li>
       <li>Check the line above the buttons. It shows the name of the model and how many settings were found.</li>
       <li>Click a name or value to edit it. Yellow fields are not on the website and are filled in by hand.</li>
       <li>Choose a picture and color theme, and click “Save as Excel” or “Save Tune Sheet”. The files are saved in your downloads folder.</li>

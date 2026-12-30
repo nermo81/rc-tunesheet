@@ -14,26 +14,33 @@ function el(tag, props = {}, ...children) {
 
 // ---- Hente oppsett ----
 
-const mayDiscard = () => !dirty || confirm("You have changes that are not saved in the Excel file. Do you want to continue without saving?");
+// Advarselen før tabellen byttes ut eller tømmes. work kjøres fra klikket på OK, ellers kan nettleseren nekte å åpne filvelgeren.
+let afterWarning = null;
+function warn(text, work) {
+  $("warnText").textContent = text;
+  $("warnUnsaved").hidden = !dirty;
+  afterWarning = work;
+  $("warnDialog").showModal();
+}
+$("warnOk").addEventListener("click", () => { $("warnDialog").close(); afterWarning(); });
+const replaced = by => `The table will be changed. Everything in it, the text at the top and the picture will be replaced with ${by}.`;
 
-function useText(text) {
-  const s = parse(text), model = info(s, "Model");
-  if (!mayDiscard()) return false;
+function showPasted(s) {
+  const model = info(s, "Model");
   show(s, `Pasted: ${model ? model + ", " : ""}${s.rows.filter(r => r.kind !== "G" && !r.extra).length} settings in ${s.rows.filter(r => r.kind === "G").length} groups. Click a name or value to edit it. Yellow fields are filled in by hand.`);
-  return true;
 }
 
-$("paste").addEventListener("click", () => {
+$("paste").addEventListener("click", () => warn(replaced("the settings you paste"), () => {
   $("input").value = $("pasteError").textContent = "";
   $("pasteDialog").showModal();
   $("input").focus();
-});
+}));
 $("input").addEventListener("input", () => { $("pasteError").textContent = ""; });
-// Ved feil, eller når ulagrede endringer skal beholdes, blir dialogen stående med teksten.
+// Ved feil blir dialogen stående med teksten.
 $("pasteOk").addEventListener("click", () => {
   const text = $("input").value;
   if (!text.trim()) { $("pasteError").textContent = "The text box is empty. Paste the settings first."; $("input").focus(); return; }
-  try { if (useText(text)) $("pasteDialog").close(); } catch (e) { $("pasteError").textContent = e.message; }
+  try { showPasted(parse(text)); $("pasteDialog").close(); } catch (e) { $("pasteError").textContent = e.message; }
 });
 // Ctrl + V utenfor et felt virker som knappen.
 addEventListener("paste", e => {
@@ -41,17 +48,16 @@ addEventListener("paste", e => {
   const text = e.clipboardData.getData("text/plain");
   if (!text.includes("\n")) return;
   e.preventDefault();
-  try { useText(text); } catch (error) { alert(error.message); }
+  try { const s = parse(text); warn(replaced("the settings you paste"), () => showPasted(s)); } catch (error) { alert(error.message); }
 });
 
-$("open").addEventListener("click", () => $("file").click());
+$("open").addEventListener("click", () => warn(replaced("the file you open"), () => $("file").click()));
 $("file").addEventListener("change", async e => {
   const file = e.target.files[0];
   e.target.value = "";
   if (!file) return;
   try {
-    const s = await readExcel(await file.arrayBuffer());
-    if (mayDiscard()) show(s, "Opened: " + file.name);
+    show(await readExcel(await file.arrayBuffer()), "Opened: " + file.name);
   } catch (error) {
     // Ødelagte filer gir tekniske feil fra zip-lesingen.
     alert("Could not open the file.\n\n" + (error.constructor === Error ? error.message : "It is damaged or not an Excel file (.xlsx)."));
@@ -76,8 +82,10 @@ async function emptyRows() {
   for (const r of rows) r.values = r.values.map(() => "");
   return rows;
 }
-$("clear").addEventListener("click", e => busy(e.target, async () => { const s = { ...emptySetup(), rows: await emptyRows() }; if (mayDiscard()) show(s, READY); }));
-$("loadExample").addEventListener("click", e => busy(e.target, async () => { const s = await example(); if (mayDiscard()) show(s, "This is example data. Click “Clear all” to remove it, or paste your own setup."); }));
+$("clear").addEventListener("click", e => warn("The table will be cleared. All values, the text at the top and the picture will be removed.",
+  () => busy(e.target, async () => show({ ...emptySetup(), rows: await emptyRows() }, READY))));
+$("loadExample").addEventListener("click", e => warn(replaced("example data"),
+  () => busy(e.target, async () => show(await example(), "This is example data. Click “Clear all” to remove it, or paste your own setup."))));
 
 // ---- Tabellen ----
 
