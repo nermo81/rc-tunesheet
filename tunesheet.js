@@ -73,10 +73,13 @@ export async function drawTuneSheet(s, canvas, width = FULL_WIDTH) {
   // Rødt markerer verdier som varierer mellom bankene.
   const columns = (label, v, markDifferences) => {
     const color = markDifferences && new Set(v).size > 1 ? theme.accent : theme.text, used = v.length - Math.max(0, v.findIndex(t => t));
-    text(label, left, y, SIZE, "bold", theme.label, 0, right - left - (v.some(t => t) ? used : 0) * COL_STEP + 1);
+    text(label, left, y, SIZE, "bold", theme.label, 0, right - left - (v.some(t => t) ? used : 0) * COL_STEP - 4);
+    // Den lengste verdien bestemmer skriftstørrelsen, så hele linjen blir lik.
+    g.font = `bold ${SIZE}px ${FAMILY}`;
+    const valueSize = SIZE * Math.min(1, (COL_STEP - 7) / Math.max(1, ...v.map(t => g.measureText(t).width)));
     v.forEach((t, i) => {
       const x = right - (2 - i) * COL_STEP;
-      text(t, x, y, SIZE, "bold", color, 1, COL_STEP - 4);
+      text(t, x, y, valueSize, "bold", color, 1);
       if (i < 2 && t) stroke(x + 3, y - PITCH * 0.75, x + 3, y + PITCH * 0.2, theme.rule, 0.8);
     });
     line();
@@ -86,26 +89,13 @@ export async function drawTuneSheet(s, canvas, width = FULL_WIDTH) {
     text(value, right, y, SIZE, "bold", theme.text, 1, right - left - w - 10);
     line();
   };
-  // Alle valgene, med strek over dem som ikke er valgt.
-  const choice = (label, options, chosen) => {
-    text(label, left, y, SIZE, "bold", theme.label, 0, (right - left) * 0.5);
-    let x = right;
-    for (let i = options.length - 1; i >= 0; i--) {
-      const w = text(options[i], x, y, SIZE, "bold", theme.text, 1);
-      if (options[i].toLowerCase() !== chosen.toLowerCase()) stroke(x - w, y - SIZE * 0.33, x, y - SIZE * 0.33, theme.text, 1.2);
-      x -= w;
-      if (i) x -= text(" | ", x, y, SIZE, "bold", theme.text, 1);
-    }
-    line();
-  };
   const block = (b, titleAt, linesAt) => {
     text(b.title, left, titleAt, SIZE, "normal", theme.text, 0, right - left);
     if (b.bankHeads) for (let i = 0; i < 3; i++) text(`B${i + 1}`, right - (2 - i) * COL_STEP, linesAt - 22, SIZE, "italic bold", theme.text, 1);
     y = linesAt;
-    for (const { label, values, banks, options } of b.lines) {
+    for (const { label, values, banks } of b.lines) {
       const t = values.map(v => v ? valueText(v) : "");
       if (t.length > 1) columns(label, t, banks);
-      else if (options?.some(o => o.toLowerCase() === t[0].toLowerCase())) choice(label, options, t[0]);
       else single(label, t[0]);
     }
   };
