@@ -1,6 +1,6 @@
 // Gjør at appen kan åpnes uten nett. Med nett hentes alltid nyeste versjon først.
 const CACHE = "rc-tunesheet";
-const FILES = ["./", "app.js", "oppsett.js", "temaer.js", "tunesheet.js", "stil.css", "app.webmanifest", "ikon-192.png", "ikon-512.png", "ikon-apple.png", "eksempel.xlsx",
+const FILES = ["./", "app.js", "oppsett.js", "innhold.js", "temaer.js", "tunesheet.js", "stil.css", "app.webmanifest", "ikon-192.png", "ikon-512.png", "ikon-apple.png", "eksempel.xlsx",
   "hjelp-meny.png", "hjelp-setups.png", "hjelp-liste.png", "hjelp-merking.png"];
 
 self.addEventListener("install", e => e.waitUntil(caches.open(CACHE).then(c => c.addAll(FILES)).then(() => self.skipWaiting())));

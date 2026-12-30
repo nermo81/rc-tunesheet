@@ -1,18 +1,15 @@
 // Tegner oppsettet som et A4-bilde. Følger TuneSheet.cs i Windows-programmet.
 // Alle mål er i malens koordinater (924 x 1307 = A4) og skaleres til ønsket bredde.
+import { sheetContent, valueText } from "./innhold.js";
 import { info, title, toBitmap } from "./oppsett.js";
 import { backFill, findTheme, gradient, headerFill, isLight, withAlpha } from "./temaer.js";
 
-const W = 924, H = 1307, COL_STEP = 46, TOP = 270, BOTTOM = 1238, SECTION_GAP = 37, PANEL_PAD = 15, GROUP_GAP = 0.4;
-const MISSING = "–", FLIGHT = "Flight Parameters ", VALUES = "Setup Values ";
+const W = 924, H = 1307, COL_STEP = 46, PITCH = 19.45, SIZE = 17.5;   // linjehøyde og skriftstørrelse
 export const FULL_WIDTH = 2480;   // A4 ved 300 dpi
 
 // Skriftene finnes ikke på alle enheter; da brukes den neste i listen. Teksten krympes uansett til plassen den har.
 const FAMILY = '"Agency FB", "Bahnschrift Condensed", "Avenir Next Condensed", "Arial Narrow", "Roboto Condensed", sans-serif-condensed, sans-serif';
 const SCRIPT = '"Freestyle Script", "Segoe Script", "Snell Roundhand", "Dancing Script", cursive';
-
-const short = name => name.replace(/^(Flight Parameters |Setup Values )/, "").toUpperCase();
-const clean = v => v.replace(/(\d )us$/, "$1µs");
 
 export async function drawTuneSheet(s, canvas, width = FULL_WIDTH) {
   const photo = s.picture ? await toBitmap(s.picture) : null;
@@ -22,37 +19,8 @@ export async function drawTuneSheet(s, canvas, width = FULL_WIDTH) {
   g.scale(canvas.width / W, canvas.height / H);
   g.imageSmoothingQuality = "high";
 
-  // ---- Data ----
-  const find = (group, key) => s.rows.find(r => r.kind !== "G" && r.group === group && r.key === key);
-  let groups = [];
-  for (const r of s.rows) {
-    if (r.kind === "G" || !groups.length) groups.push({ key: r.group, name: r.kind === "G" ? r.name : "", rows: [] });
-    // Turtallet vises i boksene øverst.
-    if (r.kind !== "G" && !(r.group === FLIGHT + "Governor" && r.key === "Headspeed")) groups[groups.length - 1].rows.push(r);
-  }
-  groups = groups.filter(x => x.rows.length);
-
-  const take = (...keys) => {
-    const found = keys.flatMap(k => groups.filter(x => x.key === k));
-    groups = groups.filter(x => !found.includes(x));
-    return found;
-  };
-  const units = list => list.reduce((n, x) => n + 1 + x.rows.length, 0) + Math.max(0, list.length - 1) * GROUP_GAP;
-  // Tomme felt vises med strek, unntatt celler som er tomme på nettsiden også.
-  const cell = (r, i) => {
-    if (r.kind === "M") i = 0;
-    if (i >= r.values.length) return "";
-    return r.values[i] ? clean(r.values[i]) : r.blank[i] ? "" : MISSING;
-  };
-  // Nettsiden viser "See Collective Curve Values Above"; da vises endepunktet på kurven.
-  const display = r => {
-    if (r.values[0] !== "See Collective Curve Values Above") return cell(r, 0);
-    const curve = find(FLIGHT + "Collective", r.key === "Collective Minimum" ? "Collective Curve 1" : "Collective Curve 5");
-    return curve ? cell(curve, 0) : r.values[0];
-  };
-
-  // ---- Tegning ----
-  let pitch, size, left, right, y;   // linjehøyde, skriftstørrelse og gjeldende panel
+  const content = sheetContent(s);
+  let left, right, y;   // gjeldende panel
 
   // align: 0 = venstre, 1 = høyre, 2 = midtstilt. Krymper til maxWidth.
   const text = (t, x, baseline, px, style, color, align = 0, maxWidth = 0, family = FAMILY) => {
@@ -85,7 +53,7 @@ export async function drawTuneSheet(s, canvas, width = FULL_WIDTH) {
     x += 7;
     text(t, x + 1.2, baseline + 1.4, 20, "bold", isLight(theme.heading) ? "rgba(0,0,0,.47)" : "rgba(255,255,255,.59)");
     let end = x + text(t, x, baseline, 20, "bold", theme.heading);
-    if (extra && extra !== MISSING) end += 9 + text(extra, end + 9, baseline, 18, "bold", theme.extra);
+    if (extra) end += 9 + text(extra, end + 9, baseline, 18, "bold", theme.extra);
     stroke(end + 13, top + 11, lineEnd, top + 11, withAlpha(theme.extra, 110), 1.2);
     stroke(end + 13, top + 12.2, lineEnd, top + 12.2, withAlpha("#FFFFFF", isLight(theme.panel) ? 150 : 25), 1);
   };
@@ -101,42 +69,50 @@ export async function drawTuneSheet(s, canvas, width = FULL_WIDTH) {
     g.strokeStyle = "#8C8C8C"; g.lineWidth = 0.8; g.stroke(p);
     text(t, x + w / 2, 103, 20, "normal", isLight(color) || color === theme.badgeActive ? "#000" : "#FFF", 2, w - 12);
   };
-  const line = () => { stroke(left - 8, y + pitch * 0.2, right + 5, y + pitch * 0.2, theme.rule, 0.8); y += pitch; };
+  const line = () => { stroke(left - 8, y + PITCH * 0.2, right + 5, y + PITCH * 0.2, theme.rule, 0.8); y += PITCH; };
   // Rødt markerer verdier som varierer mellom bankene.
   const columns = (label, v, markDifferences) => {
     const color = markDifferences && new Set(v).size > 1 ? theme.accent : theme.text, used = v.length - Math.max(0, v.findIndex(t => t));
-    text(label, left, y, size, "bold", theme.label, 0, right - left - (v.some(t => t) ? used : 0) * COL_STEP + 1);
+    text(label, left, y, SIZE, "bold", theme.label, 0, right - left - (v.some(t => t) ? used : 0) * COL_STEP + 1);
     v.forEach((t, i) => {
       const x = right - (2 - i) * COL_STEP;
-      text(t, x, y, size, "bold", color, 1, COL_STEP - 4);
-      if (i < 2 && t) stroke(x + 3, y - pitch * 0.75, x + 3, y + pitch * 0.2, theme.rule, 0.8);
+      text(t, x, y, SIZE, "bold", color, 1, COL_STEP - 4);
+      if (i < 2 && t) stroke(x + 3, y - PITCH * 0.75, x + 3, y + PITCH * 0.2, theme.rule, 0.8);
     });
     line();
   };
   const single = (label, value) => {
-    const w = text(label, left, y, size, "bold", theme.label, 0, (right - left) * 0.7);
-    text(value, right, y, size, "bold", theme.text, 1, right - left - w - 10);
+    const w = text(label, left, y, SIZE, "bold", theme.label, 0, (right - left) * 0.7);
+    text(value, right, y, SIZE, "bold", theme.text, 1, right - left - w - 10);
     line();
   };
-  const groupPanel = (list, x, w, top, height, headingText) => {
-    panel(x, top, w, height * pitch + PANEL_PAD);
-    y = top + 4 + pitch;
-    list.forEach((group, n) => {
-      const flight = group.key.startsWith(FLIGHT);
-      if (n) y += pitch * GROUP_GAP;
-      // Unngå samme overskrift både over og i panelet.
-      let name = short(group.name);
-      if (name === headingText) name = group.name.startsWith(FLIGHT) ? FLIGHT.trim().toUpperCase() : "";
-      const banks = !n && flight && group.rows.some(r => r.kind !== "M");
-      text(name, left, y, size, "normal", theme.text, 0, right - left - (banks ? 3 * COL_STEP : 0));
-      if (banks) for (let i = 0; i < 3; i++) text(`B${i + 1}`, right - (2 - i) * COL_STEP, y, size, "italic bold", theme.text, 1);
-      y += pitch;
-      for (const r of group.rows) {
-        if (r.kind === "M" || r.kind === "S" && !r.values[1]) single(r.name, display(r));
-        else if (r.kind === "S") columns(r.name, ["", cell(r, 0), cell(r, 1)], false);
-        else columns(r.name, [cell(r, 0), cell(r, 1), cell(r, 2)], flight);
-      }
-    });
+  // Alle valgene, med strek over dem som ikke er valgt.
+  const choice = (label, options, chosen) => {
+    text(label, left, y, SIZE, "bold", theme.label, 0, (right - left) * 0.5);
+    let x = right;
+    for (let i = options.length - 1; i >= 0; i--) {
+      const w = text(options[i], x, y, SIZE, "bold", theme.text, 1);
+      if (options[i].toLowerCase() !== chosen.toLowerCase()) stroke(x - w, y - SIZE * 0.33, x, y - SIZE * 0.33, theme.text, 1.2);
+      x -= w;
+      if (i) x -= text(" | ", x, y, SIZE, "bold", theme.text, 1);
+    }
+    line();
+  };
+  const block = (b, titleAt, linesAt) => {
+    text(b.title, left, titleAt, SIZE, "normal", theme.text, 0, right - left);
+    if (b.bankHeads) for (let i = 0; i < 3; i++) text(`B${i + 1}`, right - (2 - i) * COL_STEP, linesAt - 22, SIZE, "italic bold", theme.text, 1);
+    y = linesAt;
+    for (const { label, values, banks, options } of b.lines) {
+      const t = values.map(v => v ? valueText(v) : "");
+      if (t.length > 1) columns(label, t, banks);
+      else if (options?.some(o => o.toLowerCase() === t[0].toLowerCase())) choice(label, options, t[0]);
+      else single(label, t[0]);
+    }
+  };
+  const blockPanel = (x, top, w, h, first, extended) => {
+    panel(x, top, w, h);
+    block(first, top + 24, top + 63.5);
+    if (extended) block(extended, top + 252, top + 271);
   };
 
   // Bakgrunn og toppfelt
@@ -153,44 +129,27 @@ export async function drawTuneSheet(s, canvas, width = FULL_WIDTH) {
   text(info(s, "Date"), 861, 105, 15.5, "normal", "#FFF", 1);
 
   // Turtall
-  const speed = find(FLIGHT + "Governor", "Headspeed");
-  heading(speed ? speed.name.toUpperCase() : "HEADSPEED", find(VALUES + "Governor", "Governor Type")?.values[0], 57, 860, 144);
+  heading(content.speedTitle, valueText(content.governorType), 57, 860, 144);
   for (let i = 0; i < 3; i++) {
     panel(59 + i * 269.5, 168, 265, 56);
     text((s.header[i + 1] || "").toUpperCase(), left, 215, 19, "normal", theme.text, 0, 90);
     const unit = text("rpm", right, 215, 18, "normal", theme.text, 1);
-    text(speed ? cell(speed, i) : MISSING, right - unit - 5, 214, 41, "italic bold", theme.text, 1, 105);
+    text(valueText(content.speed[i]), right - unit - 5, 214, 41, "italic bold", theme.text, 1, 105);
   }
 
-  // Grupper som naturlig hører sammen, i hvert sitt panel.
-  const cyclic = take(FLIGHT + "Cyclic", FLIGHT + "Extended Cyclic"), tail = take(FLIGHT + "Tail", FLIGHT + "Extended Tail");
-  const collective = take(FLIGHT + "Collective", FLIGHT + "Rescue"), governor = take(FLIGHT + "Governor", FLIGHT + "Extended Governor");
-  const lower = [
-    take(VALUES + "Main Rotor", VALUES + "Basic Model", "Firmware VBar"),
-    take(VALUES + "Extended Main Rotor", VALUES + "Tail Rotor", VALUES + "Others"),
-    take(VALUES + "Governor", FLIGHT + "Autotrim", FLIGHT + "Extended Autotrim")
-  ];
-  // Ukjente grupper (f.eks. fra nyere firmware) legges i den korteste kolonnen.
-  for (const rest of groups) lower.reduce((a, b) => units(b) < units(a) ? b : a).push(rest);
+  heading("MAIN ROTOR", "", 57, 444, 262);
+  heading("TAIL ROTOR", "", 466, 860, 262);
+  blockPanel(55, 284, 402, 441, content.main, content.mainExtended);
+  blockPanel(464, 284, 402, 441, content.tail, content.tailExtended);
 
-  const u1 = Math.max(units(cyclic), units(tail)), u2 = Math.max(units(collective), units(governor)), u3 = Math.max(...lower.map(units));
-  pitch = Math.min(18.5, (BOTTOM - TOP - 2 * SECTION_GAP - 3 * PANEL_PAD) / (u1 + u2 + u3));
-  size = pitch * 0.9;
+  heading("GOVERNOR", "", 57, 860, 743);
+  blockPanel(55, 764, 402, 224, content.governor);
+  blockPanel(464, 764, 402, 224, content.governorSetup);
 
-  let top = TOP;
-  const first = list => list.length ? short(list[0].name) : "";
-  // To paneler side om side.
-  const pair = (a, ha, b, height) => {
-    heading(ha, "", 57, 444, top - 24);
-    heading(first(b), "", 466, 860, top - 24);
-    groupPanel(a, 55, 402, top, height, ha);
-    groupPanel(b, 464, 402, top, height, first(b));
-    top += height * pitch + PANEL_PAD + SECTION_GAP;
-  };
-  pair(cyclic, first(cyclic), tail, u1);
-  pair(collective, collective.map(x => short(x.name)).join(" & "), governor, u2);
-  heading("SETUP", "", 57, 860, top - 24);
-  lower.forEach((list, i) => groupPanel(list, 55 + i * 273, 266, top, u3, ""));
+  heading("SETUP", "", 57, 860, 1004);
+  blockPanel(55, 1027, 266, 193, content.setupMain);
+  blockPanel(328, 1027, 266, 193, content.setupTail);
+  blockPanel(601, 1027, 266, 193, content.basic);
 
   // Signatur
   const owner = info(s, "Owner");

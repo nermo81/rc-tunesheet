@@ -1,5 +1,6 @@
 // Oppsettet: tolking av VBar-teksten, og lesing og skriving av Excel.
 // Følger Program.cs og SetupFile.cs i Windows-programmet; filene kan brukes i begge.
+import { TAB_COLUMNS, tuneSheetTab } from "./innhold.js";
 import { THEMES, FILLS, currentName } from "./temaer.js";
 
 const MONTHS = ["Jan", "Feb", "Mar", "Apr", "May", "Jun", "Jul", "Aug", "Sep", "Oct", "Nov", "Dec"];
@@ -209,17 +210,19 @@ function splitTag(tag) {
   try { return tag.split("|").map(decodeURIComponent); } catch { return [""]; }
 }
 
-const STYLES = (() => {
+// Antall stiler Setup-fanen bruker. Stilene til Tune Sheet-fanen (tab) kommer etter dem.
+const BASE = { fonts: 5, fills: 4, borders: 2, formats: 8 };
+function stylesXml(tab) {
   const font = (inner, size = 11) => `<font>${inner.includes("<b/>") ? "<b/>" : ""}<sz val="${size}"/>${inner.replace("<b/>", "")}<name val="Calibri"/></font>`;
   const fill = rgb => `<fill><patternFill patternType="solid"><fgColor rgb="${rgb}"/></patternFill></fill>`;
   const side = n => `<${n} style="thin"><color rgb="FFCFD6DE"/></${n}>`;
   const xf = (f, b, border, center) => `<xf numFmtId="0" fontId="${f}" fillId="${b}" borderId="${border}" xfId="0" applyFont="1" applyFill="1" applyBorder="1"` + (center ? ' applyAlignment="1"><alignment horizontal="center"/></xf>' : "/>");
-  return `${XML}<styleSheet xmlns="${NS.main}"><fonts count="5">${font("")}${font("<b/>", 16)}${font('<color rgb="FF55606D"/>')}${font('<b/><color rgb="FFFFFFFF"/>')}${font("<b/>")}</fonts>` +
-    `<fills count="4"><fill><patternFill patternType="none"/></fill><fill><patternFill patternType="gray125"/></fill>${fill("FF24384D")}${fill("FFE4EBF2")}</fills>` +
-    `<borders count="2"><border><left/><right/><top/><bottom/><diagonal/></border><border>${["left", "right", "top", "bottom"].map(side).join("")}<diagonal/></border></borders>` +
-    `<cellStyleXfs count="1"><xf numFmtId="0" fontId="0" fillId="0" borderId="0"/></cellStyleXfs><cellXfs count="8">` +
-    xf(0, 0, 0) + xf(1, 0, 0) + xf(2, 0, 0) + xf(3, 2, 1) + xf(3, 2, 1, true) + xf(4, 3, 1) + xf(0, 0, 1) + xf(0, 0, 1, true) + "</cellXfs></styleSheet>";
-})();
+  return `${XML}<styleSheet xmlns="${NS.main}"><fonts>${font("")}${font("<b/>", 16)}${font('<color rgb="FF55606D"/>')}${font('<b/><color rgb="FFFFFFFF"/>')}${font("<b/>")}${tab.fonts}</fonts>` +
+    `<fills><fill><patternFill patternType="none"/></fill><fill><patternFill patternType="gray125"/></fill>${fill("FF24384D")}${fill("FFE4EBF2")}${tab.fills}</fills>` +
+    `<borders><border><left/><right/><top/><bottom/><diagonal/></border><border>${["left", "right", "top", "bottom"].map(side).join("")}<diagonal/></border>${tab.borders}</borders>` +
+    `<cellStyleXfs count="1"><xf numFmtId="0" fontId="0" fillId="0" borderId="0"/></cellStyleXfs><cellXfs>` +
+    xf(0, 0, 0) + xf(1, 0, 0) + xf(2, 0, 0) + xf(3, 2, 1) + xf(3, 2, 1, true) + xf(4, 3, 1) + xf(0, 0, 1) + xf(0, 0, 1, true) + `${tab.formats}</cellXfs>${tab.difference}</styleSheet>`;
+}
 
 function sheetXml(s) {
   const cols = s.header.length, merges = [];
@@ -270,28 +273,34 @@ export async function writeExcel(s) {
   const relations = (...list) => `${XML}<Relationships xmlns="${NS.pack}">${list.map(([type, target], i) => `<Relationship Id="rId${i + 1}" Type="${NS.rel}/${type}" Target="${target}"/>`).join("")}</Relationships>`;
   const spreadsheet = "application/vnd.openxmlformats-officedocument.spreadsheetml";
   const override = (part, type) => `<Override PartName="/xl/${part}" ContentType="${type}+xml"/>`;
+  const tab = tuneSheetTab(s, { colName, starts, escapeXml, firstRow: FIRST_ROW, base: BASE }), drawingType = "application/vnd.openxmlformats-officedocument.drawing";
   const files = [
     ["[Content_Types].xml", `${XML}<Types xmlns="http://schemas.openxmlformats.org/package/2006/content-types"><Default Extension="rels" ContentType="application/vnd.openxmlformats-package.relationships+xml"/><Default Extension="xml" ContentType="application/xml"/><Default Extension="png" ContentType="image/png"/><Default Extension="jpeg" ContentType="image/jpeg"/>` +
-      override("workbook.xml", `${spreadsheet}.sheet.main`) + override("worksheets/sheet1.xml", `${spreadsheet}.worksheet`) + override("styles.xml", `${spreadsheet}.styles`) +
-      (s.picture ? override("drawings/drawing1.xml", "application/vnd.openxmlformats-officedocument.drawing") : "") + "</Types>"],
+      override("workbook.xml", `${spreadsheet}.sheet.main`) + override("worksheets/sheet1.xml", `${spreadsheet}.worksheet`) + override("worksheets/sheet2.xml", `${spreadsheet}.worksheet`) + override("styles.xml", `${spreadsheet}.styles`) +
+      (s.picture ? override("drawings/drawing1.xml", drawingType) + override("drawings/drawing2.xml", drawingType) : "") + "</Types>"],
     ["_rels/.rels", relations(["officeDocument", "xl/workbook.xml"])],
-    ["xl/workbook.xml", `${XML}<workbook xmlns="${NS.main}" xmlns:r="${NS.rel}"><sheets><sheet name="Setup" sheetId="1" r:id="rId1"/></sheets><definedNames><definedName name="_xlnm.Print_Area" localSheetId="0">Setup!$A$1:$${colName(s.header.length - 1)}$${FIRST_ROW + s.info.length + s.rows.length}</definedName></definedNames></workbook>`],
-    ["xl/_rels/workbook.xml.rels", relations(["worksheet", "worksheets/sheet1.xml"], ["styles", "styles.xml"])],
-    ["xl/styles.xml", STYLES],
-    ["xl/worksheets/sheet1.xml", sheetXml(s)]
+    ["xl/workbook.xml", `${XML}<workbook xmlns="${NS.main}" xmlns:r="${NS.rel}"><sheets><sheet name="Setup" sheetId="1" r:id="rId1"/><sheet name="Tune Sheet" sheetId="2" r:id="rId3"/></sheets><definedNames><definedName name="_xlnm.Print_Area" localSheetId="0">Setup!$A$1:$${colName(s.header.length - 1)}$${FIRST_ROW + s.info.length + s.rows.length}</definedName><definedName name="_xlnm.Print_Area" localSheetId="1">'Tune Sheet'!$A$1:$${colName(TAB_COLUMNS - 1)}$${tab.rowCount}</definedName></definedNames></workbook>`],
+    ["xl/_rels/workbook.xml.rels", relations(["worksheet", "worksheets/sheet1.xml"], ["styles", "styles.xml"], ["worksheet", "worksheets/sheet2.xml"])],
+    ["xl/styles.xml", stylesXml(tab)],
+    ["xl/worksheets/sheet1.xml", sheetXml(s)],
+    ["xl/worksheets/sheet2.xml", `${XML}<worksheet xmlns="${NS.main}" xmlns:r="${NS.rel}">${tab.body}</worksheet>`]
   ];
   if (s.picture) {
-    // Bildet ligger til høyre for tabellen, utenfor utskriftsområdet. Mål i EMU.
     const file = `image1.${isPng(s.picture) ? "png" : "jpeg"}`, img = await toBitmap(s.picture);
-    const scale = Math.min(480 / img.width, 320 / img.height) * 9525, cx = Math.floor(img.width * scale), cy = Math.floor(img.height * scale);
-    files.push([`xl/media/${file}`, s.picture],
-      ["xl/worksheets/_rels/sheet1.xml.rels", relations(["drawing", "../drawings/drawing1.xml"])],
-      ["xl/drawings/_rels/drawing1.xml.rels", relations(["image", `../media/${file}`])],
-      ["xl/drawings/drawing1.xml", `${XML}<xdr:wsDr xmlns:xdr="http://schemas.openxmlformats.org/drawingml/2006/spreadsheetDrawing" xmlns:a="${NS.draw}"><xdr:oneCellAnchor>` +
-        `<xdr:from><xdr:col>${s.header.length + 2}</xdr:col><xdr:colOff>0</xdr:colOff><xdr:row>4</xdr:row><xdr:rowOff>0</xdr:rowOff></xdr:from><xdr:ext cx="${cx}" cy="${cy}"/>` +
+    files.push([`xl/media/${file}`, s.picture]);
+    // Bildet i ark nummer sheet, med øverste venstre hjørne i den gitte cellen. Største mål i piksler, resten i EMU.
+    const addPicture = (sheet, col, row, top, maxWidth, maxHeight) => {
+      const scale = Math.min(maxWidth / img.width, maxHeight / img.height) * 9525, cx = Math.floor(img.width * scale), cy = Math.floor(img.height * scale);
+      files.push([`xl/worksheets/_rels/sheet${sheet}.xml.rels`, relations(["drawing", `../drawings/drawing${sheet}.xml`])],
+      [`xl/drawings/_rels/drawing${sheet}.xml.rels`, relations(["image", `../media/${file}`])],
+      [`xl/drawings/drawing${sheet}.xml`, `${XML}<xdr:wsDr xmlns:xdr="http://schemas.openxmlformats.org/drawingml/2006/spreadsheetDrawing" xmlns:a="${NS.draw}"><xdr:oneCellAnchor>` +
+        `<xdr:from><xdr:col>${col}</xdr:col><xdr:colOff>0</xdr:colOff><xdr:row>${row}</xdr:row><xdr:rowOff>${top}</xdr:rowOff></xdr:from><xdr:ext cx="${cx}" cy="${cy}"/>` +
         '<xdr:pic><xdr:nvPicPr><xdr:cNvPr id="2" name="Model picture"/><xdr:cNvPicPr><a:picLocks noChangeAspect="1"/></xdr:cNvPicPr></xdr:nvPicPr>' +
         `<xdr:blipFill><a:blip xmlns:r="${NS.rel}" r:embed="rId1"/><a:stretch><a:fillRect/></a:stretch></xdr:blipFill>` +
         `<xdr:spPr><a:xfrm><a:off x="0" y="0"/><a:ext cx="${cx}" cy="${cy}"/></a:xfrm><a:prstGeom prst="rect"><a:avLst/></a:prstGeom></xdr:spPr></xdr:pic><xdr:clientData/></xdr:oneCellAnchor></xdr:wsDr>`]);
+    };
+    addPicture(1, s.header.length + 2, 4, 0, 480, 320);   // til høyre for tabellen, utenfor utskriftsområdet
+    addPicture(2, 1, 0, 95250, 260, 98);                  // toppfeltet i Tune Sheet
   }
   return zip(files);
 }
