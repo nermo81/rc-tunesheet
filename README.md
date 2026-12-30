@@ -13,7 +13,7 @@ Everything happens in the browser. Setups and pictures are not sent anywhere.
 | `index.html`, `stil.css` | The page and the user guide |
 | `app.js` | Buttons, editable table and saving |
 | `oppsett.js` | Parsing the text, reading and writing Excel |
-| `innhold.js` | The lines of the Tune Sheet, and the Tune Sheet tab in Excel |
+| `innhold.js` | The lines of the Tune Sheet, and which values they use |
 | `tunesheet.js`, `temaer.js` | Drawing the Tune Sheet, and the color themes |
 | `eksempel.xlsx` | Example data for **Load example**, and the rows of the empty table |
 | `sw.js`, `app.webmanifest` | Offline use and installing on the home screen |

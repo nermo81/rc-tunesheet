@@ -37,6 +37,10 @@
       <div id="sampleBox">Color preview<canvas id="sample" width="300" height="112"></canvas></div>
     </div>
   </div>
+  <div id="views" role="radiogroup" aria-label="Table view">
+    <label><input id="viewSheet" type="radio" name="view" autocomplete="off" checked> Tune Sheet</label>
+    <label><input id="viewExtended" type="radio" name="view" autocomplete="off"> Extended</label>
+  </div>
   <div class="scroll"><table id="table"></table></div>
   <div id="actions">
     <p id="status" role="status"></p>
@@ -112,10 +116,11 @@
     <ol>
       <li>Click “Paste settings …”, paste into the text box with Ctrl + V, and click “OK”. Everything in the table is replaced, including the picture and color theme. You get a warning first, where you can click “Cancel”.</li>
       <li>Check the line above the buttons. It shows the name of the model and how many settings were found.</li>
+      <li>Choose above the table what it shows: “Tune Sheet” has only the lines of the Tune Sheet, and “Extended” has all settings and banks. Both edit the same setup.</li>
       <li>Click a name or value to edit it. Yellow fields are not on the website and are filled in by hand.</li>
       <li>Choose a picture and color theme, and click “Save as Excel” or “Save Tune Sheet”. The files are saved in your downloads folder.</li>
     </ol>
-    <p>The Tune Sheet is an A4 image and shows the most important settings for Bank 1 to 3. The Excel file has two tabs: “Setup” includes all settings and banks, and “Tune Sheet” shows the same as the image. Change values in “Setup”, and “Tune Sheet” follows. The file can be opened again with “Open file …”, both here and in the Windows program. If the picture has a transparent background, it is shown without a frame on the Tune Sheet. Do not delete the hidden column to the right of the table.</p>
+    <p>The Tune Sheet is an A4 image and shows the most important settings for Bank 1 to 3. The Excel file has two tabs: “Setup” includes all settings and banks, and “Tune Sheet” is a simple table with the lines of the Tune Sheet. Change values in “Setup”, and “Tune Sheet” follows. The file can be opened again with “Open file …”, both here and in the Windows program. If the picture has a transparent background, it is shown without a frame on the Tune Sheet. Do not delete the hidden column to the right of the table.</p>
     <p>The page remembers nothing when it is closed. Save as Excel if you want to continue later.</p>
     <h2>If something is not right</h2>
     <ul>

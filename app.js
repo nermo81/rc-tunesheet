@@ -1,4 +1,5 @@
 // Siden: innliming, redigerbar tabell og lagring.
+import { SHEET_COLUMNS, tuneSheetLines } from "./innhold.js";
 import { info, newSetup, parse, preparePicture, readExcel, starts, writeExcel } from "./oppsett.js";
 import { findTheme, paintSample } from "./temaer.js";
 import { drawTuneSheet, tuneSheetJpg } from "./tunesheet.js";
@@ -93,14 +94,22 @@ function show(s, message) {
   setup = s;
   dirty = false;
   $("fields").replaceChildren(...s.info.map(field), $("sampleBox"));
-  $("table").replaceChildren(headerRow(s), el("tbody", {}, ...s.rows.map(tableRow)));
+  showTable();
   $("status").textContent = message;
   for (const id of ["saveExcel", "saveSheet", "preview"]) $(id).disabled = !s.rows.length;
   showPicture();
   updateSample();
-  document.querySelector(".scroll").scrollTop = 0;
   scrollTo(0, 0);
 }
+
+// Bygger tabellen på nytt i den valgte visningen. Endringene ligger i oppsettet og blir med.
+function showTable() {
+  const sheet = $("viewSheet").checked, cols = sheet ? SHEET_COLUMNS : setup.header.length;
+  const lines = sheet ? tuneSheetLines(setup) : setup.rows.map(r => ({ name: r.name, row: r, group: r.kind === "G", cells: r.values.map((_, index) => ({ row: r, index })), starts: starts(r, cols) }));
+  $("table").replaceChildren(headerRow(sheet, cols), el("tbody", {}, ...lines.map(l => tableRow(l, cols, sheet))));
+  document.querySelector(".scroll").scrollTop = 0;
+}
+for (const id of ["viewSheet", "viewExtended"]) $(id).addEventListener("change", showTable);
 
 function changed() { dirty = true; }
 
@@ -111,10 +120,11 @@ function field(f) {
   return el("label", {}, f.label, box);
 }
 
-function cellInput(value, label, store) {
-  const box = el("input", { type: "text", value, autocomplete: "off", spellcheck: false, title: value });
+// hint: fast hjelpetekst ved peking. Ellers vises hele verdien.
+function cellInput(value, label, store, hint) {
+  const box = el("input", { type: "text", value, autocomplete: "off", spellcheck: false, title: hint ?? value });
   box.setAttribute("aria-label", label);
-  box.addEventListener("input", () => { box.title = box.value; store(box.value.trim()); changed(); });
+  box.addEventListener("input", () => { box.title = hint ?? box.value; store(box.value.trim()); changed(); });
   // Enter går til samme kolonne i neste rad.
   box.addEventListener("keydown", e => {
     if (e.key !== "Enter") return;
@@ -125,19 +135,28 @@ function cellInput(value, label, store) {
   return box;
 }
 
-function headerRow(s) {
-  return el("thead", {}, el("tr", {}, ...s.header.map((h, i) => el("th", {}, cellInput(h, `Heading ${i + 1}`, v => { s.header[i] = v; })))));
+function fixedInput(value, label) {
+  const box = cellInput(value, label, () => {});
+  box.readOnly = true;
+  return box;
 }
 
-function tableRow(r) {
-  const cols = setup.header.length, name = cellInput(r.name, "Name", v => { r.name = v; });
-  if (r.kind === "G") return el("tr", { className: "group" }, el("td", { colSpan: cols }, name));
-  const at = starts(r, cols);
-  return el("tr", {}, el("td", {}, name), ...at.map((c, i) => {
-    const td = el("td", { colSpan: (at[i + 1] ?? cols) - c });
+function headerRow(sheet, cols) {
+  return el("thead", {}, el("tr", {}, ...Array.from({ length: cols }, (_, i) => el("th", {}, sheet && !i ? fixedInput("Tune Sheet", "Heading 1")
+    : i < setup.header.length ? cellInput(setup.header[i], `Heading ${i + 1}`, v => { setup.header[i] = v; }) : fixedInput("", `Heading ${i + 1}`)))));
+}
+
+function tableRow({ name, row, group, cells, starts: at }, cols, sheet) {
+  const nameBox = row ? cellInput(name, "Name", v => { row.name = v; }) : fixedInput(name, "Name");
+  if (group) return el("tr", { className: "group" }, el("td", { colSpan: cols }, nameBox));
+  return el("tr", {}, el("td", {}, nameBox), ...cells.map((c, i) => {
+    const td = el("td", { colSpan: (at[i + 1] ?? cols) - at[i] });
+    if (!c) { td.append(fixedInput("–", name)); return td; }
     // Gult: felt som ikke finnes i VBar-teksten og ikke er fylt ut ennå.
-    const mark = () => td.classList.toggle("fill", r.extra && !r.values[0]);
-    td.append(cellInput(r.values[i], r.name, v => { r.values[i] = v; mark(); }));
+    const mark = () => td.classList.toggle("fill", c.row.extra && !c.row.values[c.index]);
+    // Navnet fra nettsiden forteller hva hver del av en sammensatt linje er.
+    const part = sheet && !row;
+    td.append(cellInput(c.row.values[c.index], part ? `${name}: ${c.row.name}` : name, v => { c.row.values[c.index] = v; mark(); }, part ? c.row.name : undefined));
     mark();
     return td;
   }));
