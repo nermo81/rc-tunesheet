@@ -19,3 +19,5 @@ Everything happens in the browser. Setups and pictures are not sent anywhere.
 | `sw.js`, `app.webmanifest` | Offline use and installing on the home screen |
 
 The app has no build step and no dependencies. It must be opened from a web server, such as GitHub Pages, not by double-clicking `index.html`.
+
+Inspired by Francisco Meglia's Tune Sheet.
